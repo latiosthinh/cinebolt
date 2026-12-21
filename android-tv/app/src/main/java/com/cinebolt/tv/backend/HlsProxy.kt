@@ -7,6 +7,11 @@ import java.net.URI
 import java.net.URL
 
 object HlsProxy {
+    // Compiled once: rewriteM3u8 runs these on every line of every playlist.
+    private val URI_ATTR = Regex("URI=\"([^\"]+)\"")
+    val M3U8_EXT = Regex("\\.m3u8(\\?|$)", RegexOption.IGNORE_CASE)
+    val HTTP_URL = Regex("^https?:", RegexOption.IGNORE_CASE)
+    val MPEGURL = Regex("mpegurl", RegexOption.IGNORE_CASE)
 
     fun proxify(base: String, target: String, ref: String, origin: String, isManifest: Boolean): String {
         return "$base/hls/${if (isManifest) "manifest.m3u8" else "seg"}?url=${Utils.b64e(target)}&ref=${Utils.b64e(ref)}&origin=${Utils.b64e(origin)}"
@@ -34,11 +39,11 @@ object HlsProxy {
             if (t.isEmpty()) {
                 sb.append(line)
             } else if (t.startsWith("#")) {
-                val replaced = Regex("URI=\"([^\"]+)\"").replace(line) { mr ->
+                val replaced = URI_ATTR.replace(line) { mr ->
                     val uri = mr.groupValues[1]
                     val abs = resolveUrl(targetUrl, uri)
                     if (abs != null) {
-                        val isManifest = Regex("\\.m3u8(\\?|$)", RegexOption.IGNORE_CASE).containsMatchIn(uri)
+                        val isManifest = M3U8_EXT.containsMatchIn(uri)
                         "URI=\"${proxify(base, abs, ref, origin, isManifest)}\""
                     } else {
                         mr.value
@@ -48,7 +53,7 @@ object HlsProxy {
             } else {
                 val abs = resolveUrl(targetUrl, t)
                 if (abs != null) {
-                    val isManifest = Regex("\\.m3u8(\\?|$)", RegexOption.IGNORE_CASE).containsMatchIn(t)
+                    val isManifest = M3U8_EXT.containsMatchIn(t)
                     sb.append(proxify(base, abs, ref, origin, isManifest))
                 } else {
                     sb.append(line)

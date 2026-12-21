@@ -22,7 +22,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Start embedded VietStream server before WebView loads
+        // Start the embedded backend before the WebView loads
         EmbeddedServer.start()
 
         webView = WebView(this).apply {

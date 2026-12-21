@@ -50,35 +50,6 @@ class EmbeddedServer private constructor(port: Int) : NanoHTTPD("127.0.0.1", por
                     return jsonResponse(router.buildManifest(baseUrl).toString())
                 }
 
-                uri == "/logo.svg" -> {
-                    val svg = """<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
-                      <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-                        <stop offset="0" stop-color="#ff4d4d"/><stop offset="1" stop-color="#ffb347"/>
-                      </linearGradient></defs>
-                      <rect width="256" height="256" rx="52" fill="#12141c"/>
-                      <circle cx="128" cy="128" r="74" fill="url(#g)"/>
-                      <path d="M108 92 L172 128 L108 164 Z" fill="#12141c"/>
-                    </svg>""".trimIndent()
-                    val res = newFixedLengthResponse(Response.Status.OK, "image/svg+xml", svg)
-                    return addCors(res)
-                }
-
-                uri == "/" -> {
-                    val rows = router.providers.values.joinToString("") {
-                        "<li><b>${it.name}</b> <code>${it.cfg.apiUrl}</code>${if (it.cfg.proxy) " (qua proxy)" else ""}</li>"
-                    }
-                    val html = """<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>VietStream Addon</title>
-                     <style>body{font-family:system-ui;background:#12141c;color:#eee;max-width:680px;margin:48px auto;padding:0 16px}
-                     a{color:#ffb347}code{background:#1e2230;padding:2px 6px;border-radius:6px}</style></head><body>
-                     <h1>🎬 VietStream — Addon phim Việt cho Nuvio / Stremio</h1>
-                     <p>Cài addon bằng manifest URL:</p>
-                     <p><code>$baseUrl/manifest.json</code></p>
-                     <h3>Nguồn đang bật</h3><ul>$rows</ul>
-                     </body></html>""".trimIndent()
-                    val res = newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", html)
-                    return addCors(res)
-                }
-
                 uri.startsWith("/catalog/") -> {
                     val parts = uri.removePrefix("/").split('/')
                     if (parts.size >= 3) {
@@ -118,7 +89,7 @@ class EmbeddedServer private constructor(port: Int) : NanoHTTPD("127.0.0.1", por
                     val target = Utils.b64d(queryParams["url"])
                     val ref = Utils.b64d(queryParams["ref"])
                     val origin = Utils.b64d(queryParams["origin"])
-                    if (!Regex("^https?:", RegexOption.IGNORE_CASE).containsMatchIn(target)) {
+                    if (!HlsProxy.HTTP_URL.containsMatchIn(target)) {
                         return addCors(newFixedLengthResponse(Response.Status.BAD_REQUEST, MIME_PLAINTEXT, "bad url"))
                     }
                     val range = session.headers["range"]
@@ -140,14 +111,14 @@ class EmbeddedServer private constructor(port: Int) : NanoHTTPD("127.0.0.1", por
                     val target = Utils.b64d(queryParams["url"])
                     val ref = Utils.b64d(queryParams["ref"])
                     val origin = Utils.b64d(queryParams["origin"])
-                    if (!Regex("^https?:", RegexOption.IGNORE_CASE).containsMatchIn(target)) {
+                    if (!HlsProxy.HTTP_URL.containsMatchIn(target)) {
                         return addCors(newFixedLengthResponse(Response.Status.BAD_REQUEST, MIME_PLAINTEXT, "bad url"))
                     }
                     val range = session.headers["range"]
                     val up = HlsProxy.fetchUpstream(target, ref, origin, range)
                     val ct = up.header("content-type") ?: ""
-                    if (Regex("mpegurl", RegexOption.IGNORE_CASE).containsMatchIn(ct) ||
-                        Regex("\\.m3u8(\\?|$)", RegexOption.IGNORE_CASE).containsMatchIn(target)
+                    if (HlsProxy.MPEGURL.containsMatchIn(ct) ||
+                        HlsProxy.M3U8_EXT.containsMatchIn(target)
                     ) {
                         val text = up.body?.string() ?: ""
                         val rewritten = HlsProxy.rewriteM3u8(text, up.request.url.toString(), ref, origin, baseUrl)

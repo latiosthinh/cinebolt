@@ -1,4 +1,4 @@
-/* CineBolt TV — wired to VietStream Stremio addon API */
+/* CineBolt TV — talks to the built-in backend on 127.0.0.1 (catalog, meta, stream, HLS proxy) */
 
 /* ---------- palette helpers (fallback procedural art) ---------- */
 const P = {
