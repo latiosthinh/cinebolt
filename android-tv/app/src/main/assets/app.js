@@ -1062,6 +1062,7 @@ async function revealApp(hero) {
   setTimeout(()=>{
     if(typeof loadHls==='function')setTimeout(loadHls,1500); // ready before the first film is chosen
     splash.classList.add('gone');
+    document.documentElement?.classList?.remove('booting'); // the page may scroll again
     setTimeout(()=>splash.remove?.(),400);
     $('hActions')?.querySelector('button')?.focus();
   },0);
@@ -1205,8 +1206,8 @@ async function loadDetail(x) {
     if(!$('player').classList.contains('open') && $('detail').contains(document.activeElement))document.activeElement.scrollIntoView({block:'nearest'});
   }}
 }
-/* Episode picker: season chips (when >1 season), ranges of 50 (when long), then a grid of episodes. */
-const EP_RANGE=50;
+/* Episode picker: season chips (when >1 season), pages of 20 (when long), so a page fits on screen, then a grid of episodes. */
+const EP_RANGE=20;
 let epSeason, epRange;
 function renderEpisodes() {
   const box=$('dEpisodes'),eps=detailItem?.type==='series'?detailItem.videos||[]:[];
@@ -1822,7 +1823,7 @@ document.addEventListener('keydown',event=>{
     if(k.startsWith('Arrow')){
       event.preventDefault();
       const keys = [...$('searchKeys').querySelectorAll('button')];
-      const cards = [...$('shelves').querySelectorAll('.card')];
+      const cards = [...$('shelves').querySelectorAll('.card, .more')]; // "Xem thêm" sits in the grid so Down reaches it
 
       if(keys.includes(focus)){
         if(k==='ArrowLeft'){

@@ -135,7 +135,12 @@ function seekPlayer(delta) {
 }
 function handlePlayerKey(event) {
   const k=event.key,focus=document.activeElement;
-  if(['Escape','Backspace'].includes(k)){event.preventDefault();closePlayer();return;}
+  // Back first hides the controls while a film plays; a second Back (or Back while loading or after an error) leaves the player.
+  if(['Escape','Backspace'].includes(k)){
+    event.preventDefault();
+    if($('player').classList.contains('ui-visible') && !playerFailed && $('playerLoading').hidden){hidePlayerControls(true);return;}
+    closePlayer();return;
+  }
   if(['MediaPlayPause','MediaPlay','MediaPause'].includes(k)){event.preventDefault();if(k==='MediaPlay' && !$('video').paused || k==='MediaPause' && $('video').paused)return;togglePlayback();return;}
   if(k==='MediaFastForward'||k==='MediaRewind'){event.preventDefault();seekPlayer(k==='MediaFastForward'?10:-10);showPlayerControls('playerSeek');return;}
   if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Enter',' ','Tab'].includes(k))return;

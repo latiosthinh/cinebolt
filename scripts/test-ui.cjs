@@ -33,6 +33,9 @@ const fire = (type,event={}) => (listeners.get(type)||[]).forEach(fn=>fn({preven
   run("showPlayerControls('playerToggle')");assert(playerClasses.has('ui-visible'));assert(!nodes.get('playerControls').inert);
   // Down from the bottom control row hides the controls.
   run("$('playerToggle').id='playerToggle';document.activeElement=$('playerToggle');handlePlayerKey({key:'ArrowDown',preventDefault(){}})");assert(!playerClasses.has('ui-visible'));
+  // Back with the controls showing hides them and keeps the film open; the next Back leaves the player.
+  run("showPlayerControls('playerToggle');handlePlayerKey({key:'Escape',preventDefault(){}})");assert(!playerClasses.has('ui-visible'));assert(playerClasses.has('open'));
+  run("handlePlayerKey({key:'Escape',preventDefault(){}})");assert(!playerClasses.has('open'));
   nodes.get('player').classList=oldClasses;
   const markup=run('card(mapMeta({id:\'"<img>\',name:\'<script>alert(1)</script>\'}),2,0)');
   assert(!markup.includes('<script>'));assert(!markup.includes('data-item="movie:"<'));
@@ -487,11 +490,11 @@ const fire = (type,event={}) => (listeners.get(type)||[]).forEach(fn=>fn({preven
   assert.equal(run('holdStep(99999)'),10);
   nodes.get('video').duration=7200;nodes.get('video').currentTime=100;run('seekPlayer(seekButtons.playerFwd5)');assert.equal(nodes.get('video').currentTime,400);
   run('seekPlayer(seekButtons.playerBack5)');assert.equal(nodes.get('video').currentTime,100);
-  // Episodes: sorted, ranges of 50, play resolves the episode stream id and remembers it.
+  // Episodes: sorted, pages of 20, play resolves the episode stream id and remembers it.
   const videos=Array.from({length:120},(_,i)=>({id:`s:1:${120-i}`,title:`Tập ${120-i}`,season:1,episode:120-i}));
   run(`detailItem=${JSON.stringify({id:'s',type:'series',t:'Phim bộ',videos:null})};detailItem.videos=mapVideos(${JSON.stringify(videos)});epSeason=undefined;epRange=undefined;renderEpisodes()`);
   const eps=nodes.get('dEpisodes').innerHTML;
-  assert(eps.includes('data-range="2"'));assert(eps.includes('101–120'));assert(eps.includes('data-episode="s:1:1"'));assert(!eps.includes('data-episode="s:1:51"'));
+  assert(eps.includes('data-range="2"'));assert(eps.includes('101–120'));assert(eps.includes('data-episode="s:1:1"'));assert(!eps.includes('data-episode="s:1:21"'));assert(eps.includes('data-range="5"'));assert(!eps.includes('data-range="6"'));
   calls=[];context.fetch=async url=>{calls.push(url);return {ok:true,json:async()=>({streams:[]})};};
   // No history: Play starts the newest episode.
   await run("playItem(detailItem)");assert(calls[0].endsWith('/stream/series/s%3A1%3A120.json'));

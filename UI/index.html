@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="vi">
+<html lang="vi" class="booting">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -18,6 +18,9 @@
 }
 *{box-sizing:border-box}
 html,body{height:100%}
+/* tv.css loads after the page, so the splash needs these itself: no scrollbars on a TV, and nothing scrolls under the splash. */
+html,body,*{scrollbar-width:none}::-webkit-scrollbar{width:0;height:0;display:none}
+html.booting,html.booting body{overflow:hidden}
 body{background:var(--bg);color:var(--fg);font-family:var(--body);overflow-x:hidden;-webkit-font-smoothing:antialiased}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 :focus{outline:none}
