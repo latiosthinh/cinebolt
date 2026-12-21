@@ -77,6 +77,17 @@ async function startVideo(version) {
     clearTimeout(playbackTimer);$('playerLoading').hidden=true;showPlayerControls('playerToggle');updatePlayer();
   }
 }
+// hls.js is large (about 400 KB), so it loads when the home screen is ready or when a stream first needs it,
+// instead of before the app can start.
+let hlsLoading=null;
+function loadHls(){
+  if(typeof Hls!=='undefined')return Promise.resolve();
+  if(!hlsLoading)hlsLoading=new Promise(resolve=>{
+    const script=document.createElement('script');script.src='hls.min.js';script.async=true;
+    script.onload=script.onerror=()=>resolve();(document.head||document.body).append(script);
+  });
+  return hlsLoading;
+}
 async function playMovie(x, retry=false) {
   if(!x)return;
   const version=++playerVersion;playerItem=x;playerFailed=false;
@@ -93,6 +104,7 @@ async function playMovie(x, retry=false) {
     if(!stream){playerError('Chưa có nguồn phát cho phim này. Hãy quay lại và chọn phim khác.');return;}
     playerLoading('Đang tải phim…');
     const start=resumeAt(x.streamId || x.id);if(start)toast(`Xem tiếp từ ${timeLabel(start)}`);
+    if(stream.url.includes('.m3u8')){await loadHls();if(version!==playerVersion)return;}
     if(stream.url.includes('.m3u8') && typeof Hls!=='undefined' && Hls.isSupported()) {
       // Bounded buffers: hls.js keeps every played segment by default (backBufferLength: Infinity), which grows memory over a long film.
       hls=new Hls({startPosition:start||-1,backBufferLength:30,maxBufferLength:30,maxMaxBufferLength:60,maxBufferSize:40*1000*1000});hls.loadSource(stream.url);hls.attachMedia(video);

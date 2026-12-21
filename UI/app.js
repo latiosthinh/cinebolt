@@ -1042,7 +1042,9 @@ async function openTab(tab) {
   const chosen = defs;
   const groups = await Promise.all(chosen.map(async def => {try { const data=await api(`/catalog/${def.type}/${def.catalog}.json`); return {def,list:newestFirst((data.metas || []).map(x=>mapMeta({...x,type:x.type || def.type})))}; } catch {return {def,list:[],error:true};} }));
   if(version !== viewVersion) return;
-  const hero=groups.flatMap(g=>g.list)[0];
+  // Feature a film that has artwork and a description when the first rows offer one.
+  const firsts=groups.flatMap(g=>g.list);
+  const hero=firsts.find(x=>x.background && !/^Chưa có mô tả/.test(x.d)) || firsts.find(x=>x.background) || firsts[0];
   const cont=continueList();
   viewLoading(false); setHero(hero);
   renderShelves(cont.length ? [{def:{h:'Xem tiếp',kind:'land',cont:true},list:cont},...groups] : groups); revealApp(hero);
@@ -1058,6 +1060,7 @@ async function revealApp(hero) {
   await Promise.race([Promise.all(waits),new Promise(r=>setTimeout(r,3000))]);
   clearTimeout(splashTimer);
   setTimeout(()=>{
+    if(typeof loadHls==='function')setTimeout(loadHls,1500); // ready before the first film is chosen
     splash.classList.add('gone');
     setTimeout(()=>splash.remove?.(),400);
     $('hActions')?.querySelector('button')?.focus();
