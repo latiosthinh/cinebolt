@@ -213,9 +213,12 @@ const COUNTRIES = [
   'Ý', 'Quốc Gia Khác'
 ];
 
+// "Mới cập nhật" is the default because every source supports it, so "Tất cả" really mixes all sources.
+// Year sorts are server-side on KKphim only, so with "Tất cả" they show KKphim (the hint says so).
+const DEFAULT_SORT = 'default';
 const SORT_OPTIONS = [
-  { id: 'year_desc', name: 'Năm mới nhất' },
   { id: 'default', name: 'Mới cập nhật' },
+  { id: 'year_desc', name: 'Năm mới nhất' },
   { id: 'year_asc', name: 'Năm cũ nhất' },
   { id: 'name_asc', name: 'Tên A→Z' },
   { id: 'name_desc', name: 'Tên Z→A' }
@@ -270,9 +273,9 @@ const CATEGORY_DEFS = {
 };
 
 const tabFilters = {
-  2: { source: 'all', genre: 'all', country: 'all', sort: 'year_desc', page: 1, lastCardId: null },
-  3: { source: 'all', genre: 'all', country: 'all', sort: 'year_desc', page: 1, lastCardId: null },
-  4: { source: 'all', genre: 'all', country: 'all', sort: 'year_desc', page: 1, lastCardId: null }
+  2: { source: 'all', genre: 'all', country: 'all', sort: DEFAULT_SORT, page: 1, lastCardId: null },
+  3: { source: 'all', genre: 'all', country: 'all', sort: DEFAULT_SORT, page: 1, lastCardId: null },
+  4: { source: 'all', genre: 'all', country: 'all', sort: DEFAULT_SORT, page: 1, lastCardId: null }
 };
 
 let catState = null;
@@ -325,16 +328,26 @@ async function fetchSourceSlice(type, catalog, genre, country, sort, startIdx, c
   return { items, totalItems, totalPages, pageSize };
 }
 
-function interleave(arrays) {
-  const result = [];
-  const maxLen = Math.max(...arrays.map(a => a.length), 0);
-  for (let i = 0; i < maxLen; i++) {
-    for (const arr of arrays) {
-      if (i < arr.length) result.push(arr[i]);
-    }
+// "Tất cả" pages take films from each source in turn. Each page starts where the previous page stopped in every
+// source (its cursor), so no film is skipped between pages and every page fills up while any source has films left.
+// lists[j] holds the films fetched from source j starting at its cursor; returns the page and how many films of
+// each source it used (duplicates that were dropped count as used, so they do not come back on the next page).
+function mergeSourcePage(lists, limit) {
+  const order = [];
+  const maxLen = Math.max(...lists.map(a => a.length), 0);
+  for (let i = 0; i < maxLen; i++) lists.forEach((arr, j) => { if (i < arr.length) order.push([j, arr[i]]); });
+  const kept = new Set(dedupeCategoryItems(order.map(([, x]) => x)));
+  const used = lists.map(() => 0), page = [];
+  for (const [j, x] of order) {
+    if (page.length >= limit) break;
+    used[j]++;
+    if (kept.has(x)) page.push(x);
   }
-  return result;
+  return { page, used };
 }
+// Cursors for each page of a "Tất cả" listing, kept per tab and filter so Back/Previous return to the same films.
+const allCursors = new Map();
+function cursorKeyFor(tab, f) { return [tab, f.genre, f.country, f.sort].join('|'); }
 
 function dedupeCategoryItems(list) {
   const priority = id => id.startsWith('kk_') ? 4 : id.startsWith('p4k_') ? 3 : id.startsWith('nc_') ? 2 : 1;
@@ -452,7 +465,7 @@ function renderPageBar(current, total, hasMore, row = 5) {
 
 function renderCategoryToolbar(tabDef, currentFilter, totalPages) {
   const showGenre = (currentFilter.source === 'all' || currentFilter.source === 'kkphim');
-  const isDefaultSort = currentFilter.sort === 'year_desc';
+  const isDefaultSort = currentFilter.sort === DEFAULT_SORT;
   const hasFilter = currentFilter.source !== 'all' || currentFilter.genre !== 'all' || currentFilter.country !== 'all' || !isDefaultSort;
 
   const sourceName = tabDef.sources.find(s => s.id === currentFilter.source)?.name || 'Tất cả';
@@ -683,7 +696,7 @@ function openFilterPopup(type, triggerBtn) {
   const tabDef = CATEGORY_DEFS[activeTab];
   if (!tabDef) return;
   if (cardPopupState) closeCardPopup(false);
-  const currentFilter = tabFilters[activeTab] || { source: 'all', genre: 'all', country: 'all', sort: 'year_desc', page: 1 };
+  const currentFilter = tabFilters[activeTab] || { source: 'all', genre: 'all', country: 'all', sort: DEFAULT_SORT, page: 1 };
 
   let options = [];
   let currentVal = 'all';
@@ -780,7 +793,7 @@ function clearCategoryFilters() {
   current.source = 'all';
   current.genre = 'all';
   current.country = 'all';
-  current.sort = 'year_desc';
+  current.sort = DEFAULT_SORT;
   current.page = 1;
   current.lastCardId = null;
   const p = renderCategoryTab(activeTab);
@@ -793,7 +806,7 @@ function clearCategoryFilters() {
 async function renderCategoryTab(tab = activeTab, focusAction = null) {
   const tabDef = CATEGORY_DEFS[tab];
   if (!tabDef) return;
-  const currentFilter = tabFilters[tab] || { source: 'all', genre: 'all', country: 'all', sort: 'year_desc', page: 1, lastCardId: null };
+  const currentFilter = tabFilters[tab] || { source: 'all', genre: 'all', country: 'all', sort: DEFAULT_SORT, page: 1, lastCardId: null };
   const version = ++viewVersion;
 
   catState = {
@@ -847,31 +860,28 @@ async function fetchCategoryPage(tab, currentFilter, version, focusAction = null
 
   try {
     if (currentFilter.source === 'all' && !isKkOnly) {
-      const k = tabDef.allCatalogs.length;
-      const s = k > 1 ? (Math.ceil(PAGE_SIZE / k) + 2) : PAGE_SIZE; // for k=4, s=5
-      const startIdx = (page - 1) * s;
-
-      const results = await Promise.all(
-        tabDef.allCatalogs.map(c => {
-          const kkSort = (c.id === 'kkphim' && (currentFilter.sort === 'year_desc' || currentFilter.sort === 'year_asc')) ? currentFilter.sort : null;
-          return fetchSourceSlice(type, c.catalog, null, null, kkSort, startIdx, s, c.pageSize);
-        })
-      );
-      if (version !== viewVersion || catState?.version !== version) return;
-
-      const sourceMetas = results.map(r => r.items);
-      const totals = [];
-      results.forEach((r, idx) => {
-        const c = tabDef.allCatalogs[idx];
-        const totItems = r.totalItems ?? (r.totalPages ? r.totalPages * c.pageSize : null);
-        if (totItems != null) {
-          totals.push(Math.ceil(totItems / s));
-        }
-      });
-
-      const interleaved = interleave(sourceMetas);
-      rawItems = dedupeCategoryItems(interleaved).slice(0, PAGE_SIZE);
-      totalPages = totals.length > 0 ? Math.max(...totals) : null;
+      const catalogs = tabDef.allCatalogs;
+      const cursorKey = cursorKeyFor(tab, currentFilter);
+      const pages = allCursors.get(cursorKey) || [catalogs.map(() => 0)];
+      allCursors.set(cursorKey, pages);
+      // A page whose start is not known yet (for example after a restart on page 4) starts from the last known page.
+      let known = Math.min(page, pages.length);
+      let start = pages[known - 1], merged = null, results = null;
+      while (true) {
+        results = await Promise.all(catalogs.map((c, j) =>
+          fetchSourceSlice(type, c.catalog, null, null, null, start[j], PAGE_SIZE, c.pageSize)));
+        if (version !== viewVersion || catState?.version !== version) return;
+        merged = mergeSourcePage(results.map(r => r.items), PAGE_SIZE);
+        const next = start.map((v, j) => v + merged.used[j]);
+        if (pages.length === known) pages.push(next);
+        if (known >= page || !merged.page.length) break;
+        known++; start = next;
+      }
+      if (known < page) { currentFilter.page = catState.page = known; }
+      rawItems = merged.page;
+      const totals = results.map((r, idx) => r.totalItems ?? (r.totalPages ? r.totalPages * catalogs[idx].pageSize : null));
+      const knownTotals = totals.filter(t => t != null);
+      totalPages = knownTotals.length ? Math.max(1, Math.ceil(knownTotals.reduce((a, b) => a + b, 0) / PAGE_SIZE)) : null;
     } else {
       const s = isKkOnly
         ? tabDef.sources.find(src => src.id === 'kkphim') || tabDef.allCatalogs[0]
@@ -1305,16 +1315,20 @@ function typeKey(k) {
   if(v === s.value) return;
   s.value = v; clearTimeout(searchTimer); cancelArt(); ++viewVersion; searchTimer = setTimeout(search, 400);
 }
+// Search asks every source for films and series; each source caches its own search, so the two types cost one lookup.
+const SEARCH_CATALOGS = [2, 3].flatMap(tab => CATEGORY_DEFS[tab].allCatalogs.map(c => ({type: CATEGORY_DEFS[tab].type, catalog: c.catalog})));
 async function search() {
   const q=$('searchInput').value.trim(),version=++viewVersion;
   if(fold(q).replace(/ /g,'').length<2){viewLoading(false);$('shelves').innerHTML='<p class="empty">Kết quả sẽ hiện ở đây khi bạn gõ tên phim (từ 2 ký tự).</p>';$('searchStatus').textContent='Gõ tên phim, không cần dấu.';return;}
   viewLoading(true,'Đang tìm phim…'); $('searchStatus').textContent='Đang tìm kiếm…';$('shelves').innerHTML='';
-  const results=await Promise.allSettled(defs.slice(0,2).map(d=>api(`/catalog/${d.type}/${d.catalog}/search=${encodeURIComponent(q)}.json`)));
+  const results=await Promise.allSettled(SEARCH_CATALOGS.map(d=>api(`/catalog/${d.type}/${d.catalog}/search=${encodeURIComponent(q)}.json`)));
   if(version!==viewVersion || activeTab!==0)return;
   viewLoading(false);
-  const list=newestFirst([...new Map(results.flatMap((r,i)=>r.status==='fulfilled'?(r.value.metas || []).map(x=>mapMeta({...x,type:x.type || defs[i].type})):[]).map(x=>[key(x),x])).values()]);
+  const found=results.flatMap((r,i)=>r.status==='fulfilled'?(r.value.metas || []).map(x=>mapMeta({...x,type:x.type || SEARCH_CATALOGS[i].type})):[]);
+  // The same film from several sources shows once (KKphim's copy first), per type so a film and a series can share a name.
+  const list=newestFirst(['movie','series'].flatMap(t=>dedupeCategoryItems([...new Map(found.filter(x=>(x.type==='movie')===(t==='movie')).map(x=>[key(x),x])).values()])));
   const failures=results.filter(r=>r.status==='rejected').length;
-  $('searchStatus').textContent=failures===2?'Không thể tìm kiếm. Kiểm tra kết nối rồi nhấn Enter để thử lại.':`${list.length} kết quả cho “${q}”.${failures?' Một nguồn tìm kiếm chưa phản hồi.':''}`;
+  $('searchStatus').textContent=failures===results.length?'Không thể tìm kiếm. Kiểm tra kết nối rồi nhấn Enter để thử lại.':`${list.length} kết quả cho “${q}”.${failures?' Một nguồn tìm kiếm chưa phản hồi.':''}`;
   expandedGroups = new Set();
   if(list.length)renderResults(groupResults(list, q));
   else if(!failures)$('shelves').innerHTML='<p class="empty">Không tìm thấy phim. Hãy thử tên khác hoặc từ khóa ngắn hơn.</p>';
