@@ -172,8 +172,6 @@ body.scrolled::before{opacity:1}
 /* Only the focused control is solid white; the primary action is a brighter glass until focused. */
 .btn.primary{background:#ffffff38;color:#fff;font-weight:700}
 .btn.primary.f,.btn.primary:focus-visible{background:#f3f4f7;color:#111}
-.clock{position:fixed;top:calc(env(safe-area-inset-top,0px) + 16px);right:var(--gutter);z-index:20;font-size:13px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums}
-body.category-mode .clock,body.search-mode .clock{display:none}
 /* Home hero: smaller text pinned low so the backdrop gets most of the screen. */
 #hero{min-height:calc(100vh - 40px);display:flex;flex-direction:column;justify-content:flex-end}
 #hero .hero-body{position:absolute;left:calc(var(--rail) + var(--gutter));padding-top:0;padding-bottom:84px;gap:9px;max-width:500px}

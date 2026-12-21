@@ -351,6 +351,19 @@ const fire = (type,event={}) => (listeners.get(type)||[]).forEach(fn=>fn({preven
   assert.equal(run("tabFilters[2].sort"), 'default');
   assert.equal(run("catState.page"), 1);
 
+  // Home rows: left/right only looks along the row; up/down looks at the next row that has buttons.
+  {
+    const btn = n => ({ n });
+    const rowA = [btn('a1'), btn('a2')], rowC = [btn('c1')];
+    const secC = { querySelectorAll: () => rowC, nextElementSibling: null };
+    const secB = { querySelectorAll: () => [], nextElementSibling: secC };
+    const secA = { querySelectorAll: () => rowA, nextElementSibling: secB, previousElementSibling: null };
+    const from = { closest: sel => sel === '#shelves > .shelf' ? secA : null };
+    context.navFrom = from;
+    assert.equal(run("nearbyControls(navFrom,'ArrowRight',false).map(b => b.n).join()"), 'a1,a2');
+    assert.equal(run("nearbyControls(navFrom,'ArrowDown',false).map(b => b.n).join()"), 'a1,a2,c1');
+  }
+
   // 10. Right/Left between panel and grid (closestVertically)
   const v1 = run("closestVertically([{id:'a',top:100,bottom:150},{id:'b',top:300,bottom:350}], {top:290,bottom:320})");
   assert.equal(v1.id, 'b');

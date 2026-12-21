@@ -162,7 +162,7 @@ function shelfBodyHtml({def,list,error}, i) {
   if(!list.length) return '<p class="empty">Chưa có phim trong danh sách này.</p>';
   return `<div class="track" tabindex="-1">${list.map((x,c)=>{
     const hold = def.cont ? 'continue' : def.saved ? 'saved' : '';
-    let html = def.cont ? card(x.x,i+2,c,false,false,x) : card(x,i+2,c,false,def.kind==='post');
+    let html = def.cont ? card(x.x,i+2,c,true,false,x) : card(x,i+2,c,true,def.kind==='post');
     if(hold) html = html.replace('<button class="card"', `<button class="card" data-hold="${hold}"${def.cont && x.resume ? ' data-resume="1"' : ''}`);
     return html;
   }).join('')}</div>`;
@@ -175,6 +175,8 @@ function shelfHtml(g, i) {
 function renderShelves(groups) {
   items=new Map(); // only cards on screen are needed; avoids growing across tab switches
   $('shelves').innerHTML = groups.map(shelfHtml).join('');
+  // Home rows hold about a hundred posters; each one loads when its row comes near the screen, not all at start.
+  lazyArt($('shelves'), 0);
 }
 function renumberShelfRows() {
   [...$('shelves').children].forEach((section,i) => section.querySelectorAll('[data-row]').forEach(el => { el.dataset.row = i+2; }));
@@ -1285,9 +1287,14 @@ function renderResults(groups) {
 // It waits briefly so results that are replaced while the viewer is still typing never fetch their images.
 let artObserver, artTimer;
 function cancelArt() { clearTimeout(artTimer); artObserver?.disconnect(); }
+function showArt(el) { if (el?.dataset?.bg) { el.style.cssText = el.dataset.bg; el.removeAttribute('data-bg'); } }
+// Loads the next few posters of a row as focus moves along it, so they are ready before they scroll into view.
+function showArtAhead(card) {
+  for (let n = card?.nextElementSibling, i = 0; n && i < 4; n = n.nextElementSibling, i++) showArt(n.querySelector?.('.art[data-bg]'));
+}
 function lazyArt(root, delay = 500) {
   const arts = [...root.querySelectorAll('.art[data-bg]')];
-  const show = el => { el.style.cssText = el.dataset.bg; el.removeAttribute('data-bg'); };
+  const show = showArt;
   if (typeof IntersectionObserver === 'undefined') { arts.forEach(show); return; }
   cancelArt();
   artTimer = setTimeout(() => {
@@ -1383,10 +1390,12 @@ document.addEventListener('click',event=>{
   const x=$('detail').classList.contains('open')?detailItem:currentItem;
   switch(b.dataset.action){case 'play':playItem(x);break;case 'save':saveItem(x);break;case 'detail':openDetail(x);break;case 'closeDetail':closeDetail();break;case 'retryDetail':loadDetail(detailItem);break;case 'retryCategory':renderCategoryTab(activeTab);break;case 'retry':openTab(activeTab);break;}
 });
+let focusMarked=null;
 document.addEventListener('focusin',event=>{
   if(holdState && event.target!==holdState.card) cancelCardHold();
-  document.querySelectorAll('.f').forEach(el=>el.classList.remove('f'));
-  const b=event.target.closest('button'); b?.classList.add('f');
+  const b=event.target.closest('button');
+  if(focusMarked!==b){ focusMarked?.classList.remove('f'); b?.classList.add('f'); focusMarked=b; }
+  if(b?.parentElement?.classList?.contains('track')) showArtAhead(b);
   if(b && (b.dataset.season!==undefined||b.dataset.range!==undefined))selectEpisodeTab(b);
   if(b && b.classList.contains('card') && catState){
     const item = items.get(b.dataset.item);
@@ -1415,6 +1424,22 @@ document.addEventListener('keyup',event=>{
 document.addEventListener('focusout',event=>{
   if(holdState && event.target===holdState.card && event.relatedTarget!==holdState.card) cancelCardHold();
 });
+// Home and saved rows: left/right stays in the row, up/down looks at the rows (or hero buttons) next to it.
+// Anything else (details page, unusual layouts) falls back to every button on screen.
+function nearbyControls(from, k, detail) {
+  const all = () => [...(detail ? $('detail') : document).querySelectorAll('button:not([disabled])')].filter(el => !el.closest('#nav'));
+  if (detail || from.closest('#nav')) return all();
+  const section = from.closest('#shelves > .shelf');
+  if (!section) return all();
+  const buttons = el => el ? [...el.querySelectorAll('button:not([disabled])')] : [];
+  if (k === 'ArrowLeft' || k === 'ArrowRight') return buttons(section);
+  const step = el => k === 'ArrowUp' ? el.previousElementSibling : el.nextElementSibling;
+  let sibling = step(section);
+  while (sibling && !buttons(sibling).length) sibling = step(sibling); // skip rows that show only a message
+  const near = [...buttons(section), ...buttons(sibling)];
+  if (k === 'ArrowUp' && !sibling) near.push(...buttons($('hActions')));
+  return near.length > 1 ? near : all();
+}
 /* Geometric D-pad move for the details page (buttons, chips and the episode grid). */
 function spatialTarget(controls, focus, k) {
   const r=focus.getBoundingClientRect(),horizontal=k==='ArrowLeft'||k==='ArrowRight';
@@ -1866,18 +1891,18 @@ document.addEventListener('keydown',event=>{
     return;
   }
 
-  const controls=visibleControls();
-  if(k==='Tab' && (detail || player)){event.preventDefault();controls[(controls.indexOf(focus)+(event.shiftKey?-1:1)+controls.length)%controls.length]?.focus();return;}
+  if(k==='Tab' && (detail || player)){event.preventDefault();const controls=visibleControls();controls[(controls.indexOf(focus)+(event.shiftKey?-1:1)+controls.length)%controls.length]?.focus();return;}
   if((k==='Enter'||k===' ') && focus.tagName==='BUTTON'){event.preventDefault();focus.click();return;}
 
   // Everywhere else (home, saved): move geometrically between the visible buttons.
   // Scroll containers such as a home row must never take focus themselves, so focus always lands on a control.
   if(k==='ArrowUp'||k==='ArrowDown'||k==='ArrowLeft'||k==='ArrowRight'){
     const scope=detail?$('detail'):document;
-    const controls=[...scope.querySelectorAll('button:not([disabled])')].filter(el=>!el.closest('[hidden],[inert]')&&el.getClientRects().length&&(detail||!el.closest('#detail')));
+    const usable=el=>!el.closest('[hidden],[inert]')&&el.getClientRects().length&&(detail||!el.closest('#detail'));
     const from=focus&&focus.tagName==='BUTTON'?focus:(focus?.querySelector?.('button')||null);
-    if(!from){const first=controls[0];if(first){event.preventDefault();first.focus({preventScroll:true});}return;}
-    const content=controls.filter(el=>!el.closest('#nav'));
+    if(!from){const first=[...scope.querySelectorAll('button:not([disabled])')].find(usable);if(first){event.preventDefault();first.focus({preventScroll:true});}return;}
+    // Measuring every poster on each key press is slow on TV boxes, so only the controls near the focus are measured.
+    const content=nearbyControls(from,k,detail).filter(usable);
 
     // Left boundary on Home & Saved
     if(k==='ArrowLeft'){
@@ -1913,5 +1938,4 @@ document.addEventListener('keydown',event=>{
     else target.scrollIntoView({block:target.closest('.track')?'center':'nearest',inline:'nearest'});
   }
 });
-$('clock').textContent=new Date().toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'});
 openTab(1);
