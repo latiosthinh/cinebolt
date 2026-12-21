@@ -134,16 +134,18 @@ CineBolt/
 node scripts/sync-ui.cjs
 node scripts/test-ui.cjs
 
-# 2. build the debug APK (Windows)
+# 2. build the debug APK (Windows: gradlew.bat, macOS/Linux: ./gradlew)
 cd android-tv
 gradlew.bat assembleDebug
+#    or the smaller R8-optimized build: gradlew.bat assembleRelease
+#    -> app/build/outputs/apk/release/app-release.apk
 
 # 3. install on a TV or emulator
 adb connect <tv-ip>:5555          # once, with ADB debugging enabled on the TV
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Backend unit tests: `gradlew.bat test`.
+Backend unit tests: `gradlew.bat test` (or `./gradlew test`).
 
 ### Development loop
 

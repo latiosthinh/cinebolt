@@ -24,7 +24,13 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8-optimized and not debuggable, so the app installs smaller and starts faster on the TV.
+            // Signed with the debug key for sideloading (installs over the debug build); switch to a real key
+            // before any store release.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            signingConfig = signingConfigs.getByName("debug")
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
 
