@@ -172,6 +172,7 @@ object Utils {
 
     private data class CacheEntry(val value: Any, val exp: Long)
     private val cacheMap = ConcurrentHashMap<String, CacheEntry>()
+    private const val CACHE_MAX = 800
 
     @Suppress("UNCHECKED_CAST")
     fun <T> cached(key: String, ttlMs: Long, supplier: () -> T?): T? {
@@ -181,10 +182,16 @@ object Utils {
             return hit.value as T
         }
         val fresh = supplier() ?: return null
-        if (cacheMap.size > 800) {
+        if (cacheMap.size > CACHE_MAX) {
             val it = cacheMap.entries.iterator()
             while (it.hasNext()) {
                 if (it.next().value.exp <= now) it.remove()
+            }
+            // Still full of live entries: drop the ones that expire soonest, so memory stays bounded.
+            if (cacheMap.size > CACHE_MAX) {
+                cacheMap.entries.sortedBy { it.value.exp }
+                    .take(cacheMap.size - CACHE_MAX * 3 / 4)
+                    .forEach { cacheMap.remove(it.key) }
             }
         }
         cacheMap[key] = CacheEntry(fresh as Any, System.currentTimeMillis() + ttlMs)

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="vi">
+<html lang="vi" class="booting">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -18,6 +18,9 @@
 }
 *{box-sizing:border-box}
 html,body{height:100%}
+/* tv.css loads after the page, so the splash needs these itself: no scrollbars on a TV, and nothing scrolls under the splash. */
+html,body,*{scrollbar-width:none}::-webkit-scrollbar{width:0;height:0;display:none}
+html.booting,html.booting body{overflow:hidden}
 body{background:var(--bg);color:var(--fg);font-family:var(--body);overflow-x:hidden;-webkit-font-smoothing:antialiased}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 :focus{outline:none}
@@ -32,7 +35,6 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .tab.sel::after{content:"";display:block;height:2px;margin:4px auto 0;width:16px;border-radius:2px;background:var(--fg);opacity:.5}
 .tab.f{background:var(--focus);color:#000;transform:scale(1.06)}
 .tab.f::after{background:#000}
-.clock{position:fixed;top:calc(env(safe-area-inset-top,0px) + 30px);right:var(--gutter);z-index:20;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums}
 
 /* ---------- Hero ---------- */
 .hero{position:relative;height:min(78vh,760px);min-height:440px;overflow:hidden}
@@ -92,7 +94,7 @@ main{position:relative;z-index:3;margin-top:-60px;padding-bottom:80px;display:fl
 .facts b{display:block;color:var(--fg);font-size:14px;font-weight:600}
 .hint{position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) + 16px);right:var(--gutter);z-index:50;font-size:12px;color:var(--muted);background:var(--glass);backdrop-filter:blur(16px);padding:8px 12px;border-radius:10px}
 .hint kbd{font-family:var(--body);font-weight:700;color:var(--fg)}
-@media (max-width:600px){.clock{display:none}.tab{padding:9px 14px;font-size:14px}.hero-body{bottom:16%}.hint{display:none}}
+@media (max-width:600px){.tab{padding:9px 14px;font-size:14px}.hero-body{bottom:16%}.hint{display:none}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 
@@ -110,7 +112,6 @@ main{position:relative;z-index:3;margin-top:-60px;padding-bottom:80px;display:fl
 <div class="splash" id="splash" aria-hidden="true"><img src="logo.svg" alt=""><div class="splash-bar"><i></i></div></div>
 <div class="brand" aria-hidden="true"><img src="logo.svg" alt="" width="30" height="30"><span>Cine<b>Bolt</b></span></div>
 <nav aria-label="Điều hướng chính" class="nav" id="nav"></nav>
-<div class="clock" id="clock"></div>
 
 <section class="hero" id="hero">
   <div class="hero-art" id="heroArt"></div>
@@ -211,13 +212,12 @@ main{position:relative;z-index:3;margin-top:-60px;padding-bottom:80px;display:fl
 .player.loaded .player-loading{display:none}
 </style>
 
-<script src="hls.min.js"></script>
 <script src="app.js"></script>
 <script src="player.js"></script>
 
 <style>
 body{margin:0}
-.nav.dim{opacity:1;transform:translateX(-50%);pointer-events:auto}.clock{display:none}
+.nav.dim{opacity:1;transform:translateX(-50%);pointer-events:auto}
 .hero{height:auto;min-height:560px}.hero-body{position:relative;left:auto;right:auto;bottom:auto;padding:150px var(--gutter) 100px;max-width:850px}
 .hero h1{font-size:clamp(32px,5vw,68px);line-height:1.18;overflow-wrap:anywhere}.hero p{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .hero::after{background:linear-gradient(90deg,rgba(7,8,11,.96),rgba(7,8,11,.65) 55%,rgba(7,8,11,.25)),linear-gradient(0deg,var(--bg),transparent 60%)}

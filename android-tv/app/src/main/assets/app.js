@@ -1,4 +1,4 @@
-/* CineBolt TV — wired to VietStream Stremio addon API */
+/* CineBolt TV — talks to the built-in backend on 127.0.0.1 (catalog, meta, stream, HLS proxy) */
 
 /* ---------- palette helpers (fallback procedural art) ---------- */
 const P = {
@@ -162,7 +162,7 @@ function shelfBodyHtml({def,list,error}, i) {
   if(!list.length) return '<p class="empty">Chưa có phim trong danh sách này.</p>';
   return `<div class="track" tabindex="-1">${list.map((x,c)=>{
     const hold = def.cont ? 'continue' : def.saved ? 'saved' : '';
-    let html = def.cont ? card(x.x,i+2,c,false,false,x) : card(x,i+2,c,false,def.kind==='post');
+    let html = def.cont ? card(x.x,i+2,c,true,false,x) : card(x,i+2,c,true,def.kind==='post');
     if(hold) html = html.replace('<button class="card"', `<button class="card" data-hold="${hold}"${def.cont && x.resume ? ' data-resume="1"' : ''}`);
     return html;
   }).join('')}</div>`;
@@ -175,6 +175,8 @@ function shelfHtml(g, i) {
 function renderShelves(groups) {
   items=new Map(); // only cards on screen are needed; avoids growing across tab switches
   $('shelves').innerHTML = groups.map(shelfHtml).join('');
+  // Home rows hold about a hundred posters; each one loads when its row comes near the screen, not all at start.
+  lazyArt($('shelves'), 0);
 }
 function renumberShelfRows() {
   [...$('shelves').children].forEach((section,i) => section.querySelectorAll('[data-row]').forEach(el => { el.dataset.row = i+2; }));
@@ -213,9 +215,12 @@ const COUNTRIES = [
   'Ý', 'Quốc Gia Khác'
 ];
 
+// "Mới cập nhật" is the default because every source supports it, so "Tất cả" really mixes all sources.
+// Year sorts are server-side on KKphim only, so with "Tất cả" they show KKphim (the hint says so).
+const DEFAULT_SORT = 'default';
 const SORT_OPTIONS = [
-  { id: 'year_desc', name: 'Năm mới nhất' },
   { id: 'default', name: 'Mới cập nhật' },
+  { id: 'year_desc', name: 'Năm mới nhất' },
   { id: 'year_asc', name: 'Năm cũ nhất' },
   { id: 'name_asc', name: 'Tên A→Z' },
   { id: 'name_desc', name: 'Tên Z→A' }
@@ -270,9 +275,9 @@ const CATEGORY_DEFS = {
 };
 
 const tabFilters = {
-  2: { source: 'all', genre: 'all', country: 'all', sort: 'year_desc', page: 1, lastCardId: null },
-  3: { source: 'all', genre: 'all', country: 'all', sort: 'year_desc', page: 1, lastCardId: null },
-  4: { source: 'all', genre: 'all', country: 'all', sort: 'year_desc', page: 1, lastCardId: null }
+  2: { source: 'all', genre: 'all', country: 'all', sort: DEFAULT_SORT, page: 1, lastCardId: null },
+  3: { source: 'all', genre: 'all', country: 'all', sort: DEFAULT_SORT, page: 1, lastCardId: null },
+  4: { source: 'all', genre: 'all', country: 'all', sort: DEFAULT_SORT, page: 1, lastCardId: null }
 };
 
 let catState = null;
@@ -325,16 +330,26 @@ async function fetchSourceSlice(type, catalog, genre, country, sort, startIdx, c
   return { items, totalItems, totalPages, pageSize };
 }
 
-function interleave(arrays) {
-  const result = [];
-  const maxLen = Math.max(...arrays.map(a => a.length), 0);
-  for (let i = 0; i < maxLen; i++) {
-    for (const arr of arrays) {
-      if (i < arr.length) result.push(arr[i]);
-    }
+// "Tất cả" pages take films from each source in turn. Each page starts where the previous page stopped in every
+// source (its cursor), so no film is skipped between pages and every page fills up while any source has films left.
+// lists[j] holds the films fetched from source j starting at its cursor; returns the page and how many films of
+// each source it used (duplicates that were dropped count as used, so they do not come back on the next page).
+function mergeSourcePage(lists, limit) {
+  const order = [];
+  const maxLen = Math.max(...lists.map(a => a.length), 0);
+  for (let i = 0; i < maxLen; i++) lists.forEach((arr, j) => { if (i < arr.length) order.push([j, arr[i]]); });
+  const kept = new Set(dedupeCategoryItems(order.map(([, x]) => x)));
+  const used = lists.map(() => 0), page = [];
+  for (const [j, x] of order) {
+    if (page.length >= limit) break;
+    used[j]++;
+    if (kept.has(x)) page.push(x);
   }
-  return result;
+  return { page, used };
 }
+// Cursors for each page of a "Tất cả" listing, kept per tab and filter so Back/Previous return to the same films.
+const allCursors = new Map();
+function cursorKeyFor(tab, f) { return [tab, f.genre, f.country, f.sort].join('|'); }
 
 function dedupeCategoryItems(list) {
   const priority = id => id.startsWith('kk_') ? 4 : id.startsWith('p4k_') ? 3 : id.startsWith('nc_') ? 2 : 1;
@@ -452,7 +467,7 @@ function renderPageBar(current, total, hasMore, row = 5) {
 
 function renderCategoryToolbar(tabDef, currentFilter, totalPages) {
   const showGenre = (currentFilter.source === 'all' || currentFilter.source === 'kkphim');
-  const isDefaultSort = currentFilter.sort === 'year_desc';
+  const isDefaultSort = currentFilter.sort === DEFAULT_SORT;
   const hasFilter = currentFilter.source !== 'all' || currentFilter.genre !== 'all' || currentFilter.country !== 'all' || !isDefaultSort;
 
   const sourceName = tabDef.sources.find(s => s.id === currentFilter.source)?.name || 'Tất cả';
@@ -683,7 +698,7 @@ function openFilterPopup(type, triggerBtn) {
   const tabDef = CATEGORY_DEFS[activeTab];
   if (!tabDef) return;
   if (cardPopupState) closeCardPopup(false);
-  const currentFilter = tabFilters[activeTab] || { source: 'all', genre: 'all', country: 'all', sort: 'year_desc', page: 1 };
+  const currentFilter = tabFilters[activeTab] || { source: 'all', genre: 'all', country: 'all', sort: DEFAULT_SORT, page: 1 };
 
   let options = [];
   let currentVal = 'all';
@@ -780,7 +795,7 @@ function clearCategoryFilters() {
   current.source = 'all';
   current.genre = 'all';
   current.country = 'all';
-  current.sort = 'year_desc';
+  current.sort = DEFAULT_SORT;
   current.page = 1;
   current.lastCardId = null;
   const p = renderCategoryTab(activeTab);
@@ -793,7 +808,7 @@ function clearCategoryFilters() {
 async function renderCategoryTab(tab = activeTab, focusAction = null) {
   const tabDef = CATEGORY_DEFS[tab];
   if (!tabDef) return;
-  const currentFilter = tabFilters[tab] || { source: 'all', genre: 'all', country: 'all', sort: 'year_desc', page: 1, lastCardId: null };
+  const currentFilter = tabFilters[tab] || { source: 'all', genre: 'all', country: 'all', sort: DEFAULT_SORT, page: 1, lastCardId: null };
   const version = ++viewVersion;
 
   catState = {
@@ -847,31 +862,28 @@ async function fetchCategoryPage(tab, currentFilter, version, focusAction = null
 
   try {
     if (currentFilter.source === 'all' && !isKkOnly) {
-      const k = tabDef.allCatalogs.length;
-      const s = k > 1 ? (Math.ceil(PAGE_SIZE / k) + 2) : PAGE_SIZE; // for k=4, s=5
-      const startIdx = (page - 1) * s;
-
-      const results = await Promise.all(
-        tabDef.allCatalogs.map(c => {
-          const kkSort = (c.id === 'kkphim' && (currentFilter.sort === 'year_desc' || currentFilter.sort === 'year_asc')) ? currentFilter.sort : null;
-          return fetchSourceSlice(type, c.catalog, null, null, kkSort, startIdx, s, c.pageSize);
-        })
-      );
-      if (version !== viewVersion || catState?.version !== version) return;
-
-      const sourceMetas = results.map(r => r.items);
-      const totals = [];
-      results.forEach((r, idx) => {
-        const c = tabDef.allCatalogs[idx];
-        const totItems = r.totalItems ?? (r.totalPages ? r.totalPages * c.pageSize : null);
-        if (totItems != null) {
-          totals.push(Math.ceil(totItems / s));
-        }
-      });
-
-      const interleaved = interleave(sourceMetas);
-      rawItems = dedupeCategoryItems(interleaved).slice(0, PAGE_SIZE);
-      totalPages = totals.length > 0 ? Math.max(...totals) : null;
+      const catalogs = tabDef.allCatalogs;
+      const cursorKey = cursorKeyFor(tab, currentFilter);
+      const pages = allCursors.get(cursorKey) || [catalogs.map(() => 0)];
+      allCursors.set(cursorKey, pages);
+      // A page whose start is not known yet (for example after a restart on page 4) starts from the last known page.
+      let known = Math.min(page, pages.length);
+      let start = pages[known - 1], merged = null, results = null;
+      while (true) {
+        results = await Promise.all(catalogs.map((c, j) =>
+          fetchSourceSlice(type, c.catalog, null, null, null, start[j], PAGE_SIZE, c.pageSize)));
+        if (version !== viewVersion || catState?.version !== version) return;
+        merged = mergeSourcePage(results.map(r => r.items), PAGE_SIZE);
+        const next = start.map((v, j) => v + merged.used[j]);
+        if (pages.length === known) pages.push(next);
+        if (known >= page || !merged.page.length) break;
+        known++; start = next;
+      }
+      if (known < page) { currentFilter.page = catState.page = known; }
+      rawItems = merged.page;
+      const totals = results.map((r, idx) => r.totalItems ?? (r.totalPages ? r.totalPages * catalogs[idx].pageSize : null));
+      const knownTotals = totals.filter(t => t != null);
+      totalPages = knownTotals.length ? Math.max(1, Math.ceil(knownTotals.reduce((a, b) => a + b, 0) / PAGE_SIZE)) : null;
     } else {
       const s = isKkOnly
         ? tabDef.sources.find(src => src.id === 'kkphim') || tabDef.allCatalogs[0]
@@ -1030,7 +1042,9 @@ async function openTab(tab) {
   const chosen = defs;
   const groups = await Promise.all(chosen.map(async def => {try { const data=await api(`/catalog/${def.type}/${def.catalog}.json`); return {def,list:newestFirst((data.metas || []).map(x=>mapMeta({...x,type:x.type || def.type})))}; } catch {return {def,list:[],error:true};} }));
   if(version !== viewVersion) return;
-  const hero=groups.flatMap(g=>g.list)[0];
+  // Feature a film that has artwork and a description when the first rows offer one.
+  const firsts=groups.flatMap(g=>g.list);
+  const hero=firsts.find(x=>x.background && !/^Chưa có mô tả/.test(x.d)) || firsts.find(x=>x.background) || firsts[0];
   const cont=continueList();
   viewLoading(false); setHero(hero);
   renderShelves(cont.length ? [{def:{h:'Xem tiếp',kind:'land',cont:true},list:cont},...groups] : groups); revealApp(hero);
@@ -1046,7 +1060,9 @@ async function revealApp(hero) {
   await Promise.race([Promise.all(waits),new Promise(r=>setTimeout(r,3000))]);
   clearTimeout(splashTimer);
   setTimeout(()=>{
+    if(typeof loadHls==='function')setTimeout(loadHls,1500); // ready before the first film is chosen
     splash.classList.add('gone');
+    document.documentElement?.classList?.remove('booting'); // the page may scroll again
     setTimeout(()=>splash.remove?.(),400);
     $('hActions')?.querySelector('button')?.focus();
   },0);
@@ -1190,8 +1206,8 @@ async function loadDetail(x) {
     if(!$('player').classList.contains('open') && $('detail').contains(document.activeElement))document.activeElement.scrollIntoView({block:'nearest'});
   }}
 }
-/* Episode picker: season chips (when >1 season), ranges of 50 (when long), then a grid of episodes. */
-const EP_RANGE=50;
+/* Episode picker: season chips (when >1 season), pages of 20 (when long), so a page fits on screen, then a grid of episodes. */
+const EP_RANGE=20;
 let epSeason, epRange;
 function renderEpisodes() {
   const box=$('dEpisodes'),eps=detailItem?.type==='series'?detailItem.videos||[]:[];
@@ -1275,9 +1291,14 @@ function renderResults(groups) {
 // It waits briefly so results that are replaced while the viewer is still typing never fetch their images.
 let artObserver, artTimer;
 function cancelArt() { clearTimeout(artTimer); artObserver?.disconnect(); }
+function showArt(el) { if (el?.dataset?.bg) { el.style.cssText = el.dataset.bg; el.removeAttribute('data-bg'); } }
+// Loads the next few posters of a row as focus moves along it, so they are ready before they scroll into view.
+function showArtAhead(card) {
+  for (let n = card?.nextElementSibling, i = 0; n && i < 4; n = n.nextElementSibling, i++) showArt(n.querySelector?.('.art[data-bg]'));
+}
 function lazyArt(root, delay = 500) {
   const arts = [...root.querySelectorAll('.art[data-bg]')];
-  const show = el => { el.style.cssText = el.dataset.bg; el.removeAttribute('data-bg'); };
+  const show = showArt;
   if (typeof IntersectionObserver === 'undefined') { arts.forEach(show); return; }
   cancelArt();
   artTimer = setTimeout(() => {
@@ -1305,16 +1326,20 @@ function typeKey(k) {
   if(v === s.value) return;
   s.value = v; clearTimeout(searchTimer); cancelArt(); ++viewVersion; searchTimer = setTimeout(search, 400);
 }
+// Search asks every source for films and series; each source caches its own search, so the two types cost one lookup.
+const SEARCH_CATALOGS = [2, 3].flatMap(tab => CATEGORY_DEFS[tab].allCatalogs.map(c => ({type: CATEGORY_DEFS[tab].type, catalog: c.catalog})));
 async function search() {
   const q=$('searchInput').value.trim(),version=++viewVersion;
   if(fold(q).replace(/ /g,'').length<2){viewLoading(false);$('shelves').innerHTML='<p class="empty">Kết quả sẽ hiện ở đây khi bạn gõ tên phim (từ 2 ký tự).</p>';$('searchStatus').textContent='Gõ tên phim, không cần dấu.';return;}
   viewLoading(true,'Đang tìm phim…'); $('searchStatus').textContent='Đang tìm kiếm…';$('shelves').innerHTML='';
-  const results=await Promise.allSettled(defs.slice(0,2).map(d=>api(`/catalog/${d.type}/${d.catalog}/search=${encodeURIComponent(q)}.json`)));
+  const results=await Promise.allSettled(SEARCH_CATALOGS.map(d=>api(`/catalog/${d.type}/${d.catalog}/search=${encodeURIComponent(q)}.json`)));
   if(version!==viewVersion || activeTab!==0)return;
   viewLoading(false);
-  const list=newestFirst([...new Map(results.flatMap((r,i)=>r.status==='fulfilled'?(r.value.metas || []).map(x=>mapMeta({...x,type:x.type || defs[i].type})):[]).map(x=>[key(x),x])).values()]);
+  const found=results.flatMap((r,i)=>r.status==='fulfilled'?(r.value.metas || []).map(x=>mapMeta({...x,type:x.type || SEARCH_CATALOGS[i].type})):[]);
+  // The same film from several sources shows once (KKphim's copy first), per type so a film and a series can share a name.
+  const list=newestFirst(['movie','series'].flatMap(t=>dedupeCategoryItems([...new Map(found.filter(x=>(x.type==='movie')===(t==='movie')).map(x=>[key(x),x])).values()])));
   const failures=results.filter(r=>r.status==='rejected').length;
-  $('searchStatus').textContent=failures===2?'Không thể tìm kiếm. Kiểm tra kết nối rồi nhấn Enter để thử lại.':`${list.length} kết quả cho “${q}”.${failures?' Một nguồn tìm kiếm chưa phản hồi.':''}`;
+  $('searchStatus').textContent=failures===results.length?'Không thể tìm kiếm. Kiểm tra kết nối rồi nhấn Enter để thử lại.':`${list.length} kết quả cho “${q}”.${failures?' Một nguồn tìm kiếm chưa phản hồi.':''}`;
   expandedGroups = new Set();
   if(list.length)renderResults(groupResults(list, q));
   else if(!failures)$('shelves').innerHTML='<p class="empty">Không tìm thấy phim. Hãy thử tên khác hoặc từ khóa ngắn hơn.</p>';
@@ -1369,10 +1394,12 @@ document.addEventListener('click',event=>{
   const x=$('detail').classList.contains('open')?detailItem:currentItem;
   switch(b.dataset.action){case 'play':playItem(x);break;case 'save':saveItem(x);break;case 'detail':openDetail(x);break;case 'closeDetail':closeDetail();break;case 'retryDetail':loadDetail(detailItem);break;case 'retryCategory':renderCategoryTab(activeTab);break;case 'retry':openTab(activeTab);break;}
 });
+let focusMarked=null;
 document.addEventListener('focusin',event=>{
   if(holdState && event.target!==holdState.card) cancelCardHold();
-  document.querySelectorAll('.f').forEach(el=>el.classList.remove('f'));
-  const b=event.target.closest('button'); b?.classList.add('f');
+  const b=event.target.closest('button');
+  if(focusMarked!==b){ focusMarked?.classList.remove('f'); b?.classList.add('f'); focusMarked=b; }
+  if(b?.parentElement?.classList?.contains('track')) showArtAhead(b);
   if(b && (b.dataset.season!==undefined||b.dataset.range!==undefined))selectEpisodeTab(b);
   if(b && b.classList.contains('card') && catState){
     const item = items.get(b.dataset.item);
@@ -1401,6 +1428,22 @@ document.addEventListener('keyup',event=>{
 document.addEventListener('focusout',event=>{
   if(holdState && event.target===holdState.card && event.relatedTarget!==holdState.card) cancelCardHold();
 });
+// Home and saved rows: left/right stays in the row, up/down looks at the rows (or hero buttons) next to it.
+// Anything else (details page, unusual layouts) falls back to every button on screen.
+function nearbyControls(from, k, detail) {
+  const all = () => [...(detail ? $('detail') : document).querySelectorAll('button:not([disabled])')].filter(el => !el.closest('#nav'));
+  if (detail || from.closest('#nav')) return all();
+  const section = from.closest('#shelves > .shelf');
+  if (!section) return all();
+  const buttons = el => el ? [...el.querySelectorAll('button:not([disabled])')] : [];
+  if (k === 'ArrowLeft' || k === 'ArrowRight') return buttons(section);
+  const step = el => k === 'ArrowUp' ? el.previousElementSibling : el.nextElementSibling;
+  let sibling = step(section);
+  while (sibling && !buttons(sibling).length) sibling = step(sibling); // skip rows that show only a message
+  const near = [...buttons(section), ...buttons(sibling)];
+  if (k === 'ArrowUp' && !sibling) near.push(...buttons($('hActions')));
+  return near.length > 1 ? near : all();
+}
 /* Geometric D-pad move for the details page (buttons, chips and the episode grid). */
 function spatialTarget(controls, focus, k) {
   const r=focus.getBoundingClientRect(),horizontal=k==='ArrowLeft'||k==='ArrowRight';
@@ -1780,7 +1823,7 @@ document.addEventListener('keydown',event=>{
     if(k.startsWith('Arrow')){
       event.preventDefault();
       const keys = [...$('searchKeys').querySelectorAll('button')];
-      const cards = [...$('shelves').querySelectorAll('.card')];
+      const cards = [...$('shelves').querySelectorAll('.card, .more')]; // "Xem thêm" sits in the grid so Down reaches it
 
       if(keys.includes(focus)){
         if(k==='ArrowLeft'){
@@ -1852,18 +1895,18 @@ document.addEventListener('keydown',event=>{
     return;
   }
 
-  const controls=visibleControls();
-  if(k==='Tab' && (detail || player)){event.preventDefault();controls[(controls.indexOf(focus)+(event.shiftKey?-1:1)+controls.length)%controls.length]?.focus();return;}
+  if(k==='Tab' && (detail || player)){event.preventDefault();const controls=visibleControls();controls[(controls.indexOf(focus)+(event.shiftKey?-1:1)+controls.length)%controls.length]?.focus();return;}
   if((k==='Enter'||k===' ') && focus.tagName==='BUTTON'){event.preventDefault();focus.click();return;}
 
   // Everywhere else (home, saved): move geometrically between the visible buttons.
   // Scroll containers such as a home row must never take focus themselves, so focus always lands on a control.
   if(k==='ArrowUp'||k==='ArrowDown'||k==='ArrowLeft'||k==='ArrowRight'){
     const scope=detail?$('detail'):document;
-    const controls=[...scope.querySelectorAll('button:not([disabled])')].filter(el=>!el.closest('[hidden],[inert]')&&el.getClientRects().length&&(detail||!el.closest('#detail')));
+    const usable=el=>!el.closest('[hidden],[inert]')&&el.getClientRects().length&&(detail||!el.closest('#detail'));
     const from=focus&&focus.tagName==='BUTTON'?focus:(focus?.querySelector?.('button')||null);
-    if(!from){const first=controls[0];if(first){event.preventDefault();first.focus({preventScroll:true});}return;}
-    const content=controls.filter(el=>!el.closest('#nav'));
+    if(!from){const first=[...scope.querySelectorAll('button:not([disabled])')].find(usable);if(first){event.preventDefault();first.focus({preventScroll:true});}return;}
+    // Measuring every poster on each key press is slow on TV boxes, so only the controls near the focus are measured.
+    const content=nearbyControls(from,k,detail).filter(usable);
 
     // Left boundary on Home & Saved
     if(k==='ArrowLeft'){
@@ -1899,5 +1942,4 @@ document.addEventListener('keydown',event=>{
     else target.scrollIntoView({block:target.closest('.track')?'center':'nearest',inline:'nearest'});
   }
 });
-$('clock').textContent=new Date().toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'});
 openTab(1);

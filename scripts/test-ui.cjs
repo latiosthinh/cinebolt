@@ -33,6 +33,9 @@ const fire = (type,event={}) => (listeners.get(type)||[]).forEach(fn=>fn({preven
   run("showPlayerControls('playerToggle')");assert(playerClasses.has('ui-visible'));assert(!nodes.get('playerControls').inert);
   // Down from the bottom control row hides the controls.
   run("$('playerToggle').id='playerToggle';document.activeElement=$('playerToggle');handlePlayerKey({key:'ArrowDown',preventDefault(){}})");assert(!playerClasses.has('ui-visible'));
+  // Back with the controls showing hides them and keeps the film open; the next Back leaves the player.
+  run("showPlayerControls('playerToggle');handlePlayerKey({key:'Escape',preventDefault(){}})");assert(!playerClasses.has('ui-visible'));assert(playerClasses.has('open'));
+  run("handlePlayerKey({key:'Escape',preventDefault(){}})");assert(!playerClasses.has('open'));
   nodes.get('player').classList=oldClasses;
   const markup=run('card(mapMeta({id:\'"<img>\',name:\'<script>alert(1)</script>\'}),2,0)');
   assert(!markup.includes('<script>'));assert(!markup.includes('data-item="movie:"<'));
@@ -40,15 +43,16 @@ const fire = (type,event={}) => (listeners.get(type)||[]).forEach(fn=>fn({preven
   run("saveItem(mapMeta({id:'a',name:'Phim'}))");assert.equal(JSON.parse(storage.get('cinebolt.saved')).length,0);
   let calls=[];
   context.fetch=async url=>{calls.push(url);return {ok:true,json:async()=>({metas:[{id:url,name:'Tên phim',type:url.includes('/series/')?'series':'movie'}]})};};
-  await run('openTab(2)');assert.equal(calls.length,1);assert(calls[0].includes('kkphim') && calls[0].includes('/movie/'));
-  calls=[];await run('openTab(3)');assert.equal(calls.length,1);assert(calls[0].includes('kkphim') && calls[0].includes('/series/'));
+  // "Tất cả" opens with every source of the tab, one request each.
+  await run('openTab(2)');assert.equal(calls.length,4);assert(calls.every(u=>u.includes('/movie/')));for(const src of ['kkphim','phim4k','nguonc','k20'])assert(calls.some(u=>u.includes(src)));
+  calls=[];await run('openTab(3)');assert.equal(calls.length,4);assert(calls.every(u=>u.includes('/series/')));
   calls=[];await run('openTab(4)');assert.equal(calls.length,1);assert(calls[0].includes('kkphim-hoat-hinh'));
   // Category tabs: page bar, unknown-total mode, 12-item slicing, NguonC 10-page, Tat ca windows, country filter
   calls=[];
   await raw('openTab(2)');
   assert.equal(calls.length,0); // re-opening a tab is served from the in-memory catalog cache
   await run('openTab(2)');
-  assert.equal(calls.length,1); // and refetches once the cache is empty
+  assert.equal(calls.length,4); // and refetches once the cache is empty
 
   // Page numbers and ellipses
   assert.deepEqual(JSON.parse(run('JSON.stringify(generatePageNumbers(5, 864))')), [1, '…', 4, 5, 6, '…', 864]);
@@ -172,7 +176,33 @@ const fire = (type,event={}) => (listeners.get(type)||[]).forEach(fn=>fn({preven
   run("tabFilters[2].sort = 'default'");
   await run("selectCategoryFilter('source','all')");
   assert.equal(run('catState.items.length'), 10);
-  assert.equal(run('catState.totalPages'), Math.ceil(50 / 5)); // 10 pages
+  assert.equal(run('catState.totalPages'), Math.ceil(150 / 10)); // all sources' films, 10 per page
+
+  // Tat ca paging: every page continues where the previous one stopped in each source, so no film is skipped.
+  context.fetch = async url => {
+    calls.push(url);
+    const skip = +(url.match(/skip=(\d+)/)?.[1] || 0);
+    const src = url.includes('kkphim') ? 'kk' : url.includes('phim4k') ? 'p4k' : url.includes('nguonc') ? 'nc' : 'k20';
+    const size = src === 'nc' ? 10 : 20;
+    return { ok: true, json: async () => ({ metas: Array.from({ length: size }, (_, i) => ({ id: `${src}_${skip + i}`, name: `${src} ${skip + i}`, year: 2026 })),
+      pagination: { totalItems: 100 } }) };
+  };
+  raw('allCursors.clear()');
+  await run("renderCategoryTab(2)");
+  const seenAll = [];
+  for (let p = 1; p <= 4; p++) {
+    if (p > 1) await run(`goToCategoryPage(${p})`);
+    seenAll.push(...JSON.parse(run('JSON.stringify(catState.items.map(x=>x.id))')));
+  }
+  assert.equal(seenAll.length, 40);
+  assert.equal(new Set(seenAll).size, 40);
+  for (const src of ['kk', 'p4k', 'nc', 'k20']) {
+    const got = seenAll.filter(id => id.startsWith(src + '_')).map(id => +id.split('_')[1]);
+    assert.deepEqual(got, got.map((_, i) => i)); // each source in order, none skipped
+  }
+  await run('goToCategoryPage(3)');
+  assert.deepEqual(JSON.parse(run('JSON.stringify(catState.items.map(x=>x.id))')), seenAll.slice(20, 30)); // going back shows the same films
+  assert.equal(run("getCategoryHint(tabFilters[2])"), '');
   run("tabFilters[2].sort = 'year_desc'");
 
   // Country filter URL format on KKphim
@@ -265,19 +295,19 @@ const fire = (type,event={}) => (listeners.get(type)||[]).forEach(fn=>fn({preven
   assert(filterBarHtmlAll.includes('data-dropdown="genre"'));
   assert(filterBarHtmlAll.includes('data-dropdown="country"'));
 
-  // 5. Clear filters button resets to default sort (year_desc) and page 1
+  // 5. Clear filters button resets to default sort (newest updates, all sources) and page 1
   await run("selectCategoryFilter('genre','Hành Động')");
   assert(nodes.get('shelves').innerHTML.includes('clearFilters'));
   await run("clearCategoryFilters()");
   assert.equal(run("tabFilters[2].source"), 'all');
   assert.equal(run("tabFilters[2].genre"), 'all');
   assert.equal(run("tabFilters[2].country"), 'all');
-  assert.equal(run("tabFilters[2].sort"), 'year_desc'); // default sort is year_desc
+  assert.equal(run("tabFilters[2].sort"), 'default'); // default sort works for every source
   assert.equal(run("catState.page"), 1);
   assert(!nodes.get('shelves').innerHTML.includes('clearFilters'));
 
-  // 6. Sort tests: default sort is year_desc, sort URL for KKphim
-  assert.equal(run("catState.sort"), 'year_desc');
+  // 6. Sort tests: default sort is newest updates, sort URL for KKphim
+  assert.equal(run("catState.sort"), 'default');
   context.fetch = async url => { calls.push(url); return { ok: true, json: async () => ({ metas: [] }) }; };
   await run("selectCategoryFilter('source','kkphim')");
   calls = [];
@@ -319,10 +349,23 @@ const fire = (type,event={}) => (listeners.get(type)||[]).forEach(fn=>fn({preven
   assert.equal(run("catState.page"), 1);
   assert.equal(run("tabFilters[2].sort"), 'name_asc');
 
-  // 9. Xoá lọc resets sort to year_desc
+  // 9. Xoá lọc resets sort to the default
   await run("clearCategoryFilters()");
-  assert.equal(run("tabFilters[2].sort"), 'year_desc');
+  assert.equal(run("tabFilters[2].sort"), 'default');
   assert.equal(run("catState.page"), 1);
+
+  // Home rows: left/right only looks along the row; up/down looks at the next row that has buttons.
+  {
+    const btn = n => ({ n });
+    const rowA = [btn('a1'), btn('a2')], rowC = [btn('c1')];
+    const secC = { querySelectorAll: () => rowC, nextElementSibling: null };
+    const secB = { querySelectorAll: () => [], nextElementSibling: secC };
+    const secA = { querySelectorAll: () => rowA, nextElementSibling: secB, previousElementSibling: null };
+    const from = { closest: sel => sel === '#shelves > .shelf' ? secA : null };
+    context.navFrom = from;
+    assert.equal(run("nearbyControls(navFrom,'ArrowRight',false).map(b => b.n).join()"), 'a1,a2');
+    assert.equal(run("nearbyControls(navFrom,'ArrowDown',false).map(b => b.n).join()"), 'a1,a2,c1');
+  }
 
   // 10. Right/Left between panel and grid (closestVertically)
   const v1 = run("closestVertically([{id:'a',top:100,bottom:150},{id:'b',top:300,bottom:350}], {top:290,bottom:320})");
@@ -421,7 +464,13 @@ const fire = (type,event={}) => (listeners.get(type)||[]).forEach(fn=>fn({preven
   // Restore fetch for search and remaining tests
   context.fetch = async url => { calls.push(url); return { ok: true, json: async () => ({ metas: [] }) }; };
   await run('openTab(0)');nodes.get('searchInput').value='<img src=x onerror=alert(1)>';
-  calls=[];await run('search()');assert.equal(calls.length,2);assert(calls.every(url=>url.includes('%3Cimg')));assert(!nodes.get('shelves').innerHTML.includes('<img'));
+  calls=[];await run('search()');assert.equal(calls.length,8);assert(calls.every(url=>url.includes('%3Cimg')));
+  for(const src of ['kkphim','phim4k','nguonc','k20'])assert(calls.some(url=>url.includes(src)),'search asks '+src);
+  // The same film found on two sources shows once, KKphim first; a film and a series with one name both stay.
+  context.fetch=async url=>({ok:true,json:async()=>({metas:url.includes('/series/')?[{id:'kk_bo',name:'Tên Chung',year:2025}]:url.includes('kkphim')?[{id:'kk_le',name:'Tên Chung',year:2025}]:[{id:'nc_le',name:'Tên Chung',year:2025}]})});
+  nodes.get('searchInput').value='ten chung';await run('search()');
+  assert.equal(run("$('searchStatus').textContent"),'2 kết quả cho “ten chung”.');
+  context.fetch=async url=>{calls.push(url);return {ok:true,json:async()=>({metas:[]})};};assert(!nodes.get('shelves').innerHTML.includes('<img'));
   // A late search must not overwrite a newly selected tab.
   let pending=[];context.fetch=url=>new Promise(resolve=>pending.push(()=>resolve({ok:true,json:async()=>({metas:[{id:'late',name:'Late result'}]})})));
   const search=run('search()');await run('openTab(5)');const library=nodes.get('shelves').innerHTML;pending.forEach(resolve=>resolve());await search;assert.equal(nodes.get('shelves').innerHTML,library);
@@ -441,11 +490,11 @@ const fire = (type,event={}) => (listeners.get(type)||[]).forEach(fn=>fn({preven
   assert.equal(run('holdStep(99999)'),10);
   nodes.get('video').duration=7200;nodes.get('video').currentTime=100;run('seekPlayer(seekButtons.playerFwd5)');assert.equal(nodes.get('video').currentTime,400);
   run('seekPlayer(seekButtons.playerBack5)');assert.equal(nodes.get('video').currentTime,100);
-  // Episodes: sorted, ranges of 50, play resolves the episode stream id and remembers it.
+  // Episodes: sorted, pages of 20, play resolves the episode stream id and remembers it.
   const videos=Array.from({length:120},(_,i)=>({id:`s:1:${120-i}`,title:`Tập ${120-i}`,season:1,episode:120-i}));
   run(`detailItem=${JSON.stringify({id:'s',type:'series',t:'Phim bộ',videos:null})};detailItem.videos=mapVideos(${JSON.stringify(videos)});epSeason=undefined;epRange=undefined;renderEpisodes()`);
   const eps=nodes.get('dEpisodes').innerHTML;
-  assert(eps.includes('data-range="2"'));assert(eps.includes('101–120'));assert(eps.includes('data-episode="s:1:1"'));assert(!eps.includes('data-episode="s:1:51"'));
+  assert(eps.includes('data-range="2"'));assert(eps.includes('101–120'));assert(eps.includes('data-episode="s:1:1"'));assert(!eps.includes('data-episode="s:1:21"'));assert(eps.includes('data-range="5"'));assert(!eps.includes('data-range="6"'));
   calls=[];context.fetch=async url=>{calls.push(url);return {ok:true,json:async()=>({streams:[]})};};
   // No history: Play starts the newest episode.
   await run("playItem(detailItem)");assert(calls[0].endsWith('/stream/series/s%3A1%3A120.json'));
