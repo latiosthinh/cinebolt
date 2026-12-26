@@ -28,18 +28,18 @@ CineBolt is neither:
 
 - **Self-contained.** The catalog/stream backend runs *inside the app* as a tiny Kotlin HTTP server on `127.0.0.1:7001`. Install the APK and it works — no PC, no Docker, no config.
 - **Built for the remote.** Every screen is designed for a D-pad: predictable focus, spatial navigation, a collapsible sidebar, and hardware keys (CH+/CH−, ⏩ ⏪, ⏯) that do what you expect.
-- **Light on old TV hardware.** A single WebView with hand-written HTML/CSS/JS — no framework, no blur effects, cached catalog responses, lazy work only when focus settles.
+- **Light on old TV hardware.** A single WebView with hand-written HTML/CSS/JS — no framework, no blur effects, cached catalog responses, lazy work only when focus settles. Posters load only as their row comes near the screen, and the R8 release APK is about 1.9 MB.
 
 ## Screenshots
 
 <table>
   <tr>
     <td width="50%"><img src="docs/screenshots/sidebar.jpg" alt="Sidebar expanded"><br><sub><b>Sidebar</b> — an icon column that widens to show every label when focused.</sub></td>
-    <td width="50%"><img src="docs/screenshots/category.jpg" alt="Category page"><br><sub><b>Browse</b> — filters on top, 2×5 poster grid, and an info column with the full title of the focused film.</sub></td>
+    <td width="50%"><img src="docs/screenshots/category.jpg" alt="Category page"><br><sub><b>Browse</b> — filters on top, 2×5 poster grid, and an info column with the title, metadata and full synopsis of the focused film.</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/details.jpg" alt="Details page"><br><sub><b>Details</b> — synopsis with “Xem thêm”, resume/play, save, and an episode list for series.</sub></td>
-    <td><img src="docs/screenshots/search.jpg" alt="Search"><br><sub><b>Search</b> — on-screen keyboard, no diacritics needed, results from every source.</sub></td>
+    <td><img src="docs/screenshots/details.jpg" alt="Details page"><br><sub><b>Details</b> — title, metadata and synopsis over the backdrop, resume/play and save actions, and the episode list for series below.</sub></td>
+    <td><img src="docs/screenshots/search.jpg" alt="Search"><br><sub><b>Search</b> — on-screen keyboard, no diacritics needed, results from every source grouped by type.</sub></td>
   </tr>
   <tr>
     <td colspan="2"><img src="docs/screenshots/player.jpg" alt="Player"><br><sub><b>Player</b> — custom TV controls over HLS playback, with resume where you left off.</sub></td>
@@ -51,11 +51,12 @@ CineBolt is neither:
 | | |
 |---|---|
 | 🏠 **Home** | Featured hero, a **Xem tiếp** (continue watching) row with progress bars, and fresh rows per catalog. |
-| 🎞️ **Phim lẻ · Phim bộ · Hoạt hình** | Filter by source, genre and country; sort by year, latest update or name (A→Z / Z→A); 10 posters per page with first/prev/next paging. |
-| 🔎 **Search** | Queries movies and series across all sources at once; stale results never overwrite a newer screen. |
-| 📺 **Series** | Episode tabs, remembers the last episode per show and offers the next one when an episode is finished. |
+| 🎞️ **Phim lẻ · Phim bộ · Hoạt hình** | **Tất cả** mixes every source, sorted by latest update by default; filter by source, genre and country; sort by year or name (A→Z / Z→A); 10 posters per page with first/prev/next paging. |
+| 🔎 **Search** | Queries movies and series across all sources at once; a film found on several sources shows once; stale results never overwrite a newer screen. |
+| 📖 **Details** | Full synopsis with “Xem thêm” when it overflows, IMDb rating when available, play and save actions. |
+| 📺 **Series** | Season tabs and pages of 20 episodes (two rows) with range chips; remembers the last episode per show and offers the next one when an episode is finished. |
 | ▶️ **Player** | HLS via `hls.js`, ±10 s, ±1 min and ±5 min seeking, hold to seek faster, mute, hide controls, and a retry button on errors. |
-| 💾 **Đã lưu** | Save films for later, kept on the device. |
+| 💾 **Đã lưu** | Save films for later, kept on the device. Hold OK on a **Xem tiếp** or **Đã lưu** card for a menu: resume, details, or remove it from the row. |
 | ⏱️ **Resume** | Playback position is stored per film/episode; Play picks up where you stopped. |
 
 ## Remote controls
@@ -65,7 +66,9 @@ CineBolt is neither:
 | ◀ ▶ ▲ ▼ | everywhere | Move focus (spatial navigation) |
 | ◀ from the left edge | any page | Open the sidebar on the current tab |
 | OK | card / button | Open details · press · play |
-| Back | details / player / popups | Close and return focus where you were |
+| OK (hold) | Xem tiếp / Đã lưu card | Open a menu: resume · details · remove from the row |
+| Back | details / popups | Close and return focus where you were |
+| Back | player | First press hides the controls, a second press leaves the player |
 | **CH+ / CH−** | category pages | Next / previous page |
 | ⏩ / ⏪ | category pages | Next / previous page |
 | ⏩ / ⏪ | player | Seek ±10 s |
@@ -111,7 +114,9 @@ CineBolt/
 │   ├── index.html              design tokens, markup
 │   ├── app.js                  navigation, catalogs, details, search, history
 │   ├── player.js               player and its remote controls
-│   └── tv.css                  10-foot layout and focus styles
+│   ├── tv.css                  10-foot layout and focus styles
+│   ├── hls.min.js              vendored hls.js, loaded lazily
+│   └── logo.svg                brand mark
 ├── android-tv/                 Gradle project
 │   └── app/src/main/
 │       ├── java/com/cinebolt/tv/
@@ -121,6 +126,7 @@ CineBolt/
 ├── scripts/
 │   ├── sync-ui.cjs             copy UI/ into the APK assets
 │   ├── test-ui.cjs             dependency-free UI regression tests
+│   ├── emulator-inspect.cjs    DevTools inspection/screenshot helper
 │   └── make-logo.cjs, make-banner.ps1   brand assets
 └── docs/screenshots/
 ```
@@ -137,12 +143,14 @@ node scripts/test-ui.cjs
 # 2. build the debug APK (Windows: gradlew.bat, macOS/Linux: ./gradlew)
 cd android-tv
 gradlew.bat assembleDebug
-#    or the smaller R8-optimized build: gradlew.bat assembleRelease
+#    or the smaller R8-optimized build (about 1.9 MB): gradlew.bat assembleRelease
 #    -> app/build/outputs/apk/release/app-release.apk
 
 # 3. install on a TV or emulator
 adb connect <tv-ip>:5555          # once, with ADB debugging enabled on the TV
 adb install -r app/build/outputs/apk/debug/app-debug.apk
+#    or the published release, CineBolt-v1.2.0.apk from the download link above:
+adb install -r CineBolt-v1.2.0.apk
 ```
 
 Backend unit tests: `gradlew.bat test` (or `./gradlew test`).
