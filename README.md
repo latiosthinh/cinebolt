@@ -51,7 +51,7 @@ CineBolt is neither:
 | | |
 |---|---|
 | 🏠 **Home** | Featured hero, a **Xem tiếp** (continue watching) row with progress bars, and fresh rows per catalog. |
-| 🎞️ **Phim lẻ · Phim bộ · Hoạt hình** | **Tất cả** mixes all four sources, sorted by latest update by default; filter by source, genre and country; sort by year or name (A→Z / Z→A). On **Tất cả**, genre/country filters and year sort use KKphim only; name sort orders the current page. 10 posters per page with first/prev/next paging. |
+| 🎞️ **Phim lẻ · Phim bộ · Hoạt hình** | On **Phim lẻ** and **Phim bộ**, **Tất cả** mixes all four sources, sorted by latest update by default (**Hoạt hình** comes from KKphim only); filter by source, genre and country; sort by year or name (A→Z / Z→A). On **Tất cả**, genre/country filters and year sort use KKphim only; name sort orders the current page. 10 posters per page with first/prev/next paging. |
 | 🔎 **Search** | Queries movies and series across all four sources at once; a film found on several sources shows once; stale results never overwrite a newer screen. |
 | 📖 **Details** | Full synopsis with “Xem thêm” when it overflows, IMDb rating when available, play and save actions. |
 | 📺 **Series** | Season tabs and pages of 20 episodes (two rows) with range chips; remembers the last episode per show and offers the next one when an episode is finished. |
