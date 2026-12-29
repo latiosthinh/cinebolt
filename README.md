@@ -12,6 +12,7 @@ Vietnamese catalogs from four sources, one clean 10-foot interface, zero servers
 ![Kotlin](https://img.shields.io/badge/Kotlin-backend-7F52FF?logo=kotlin&logoColor=white)
 ![Vanilla JS](https://img.shields.io/badge/UI-vanilla%20JS-F7DF1E?logo=javascript&logoColor=black)
 ![No server](https://img.shields.io/badge/server-embedded-ffb53d)
+![License](https://img.shields.io/badge/license-MIT-green)
 
 **[⬇ Download the latest APK](https://github.com/latiosthinh/cinebolt/releases/latest)**
 
@@ -58,6 +59,7 @@ CineBolt is neither:
 | ▶️ **Player** | HLS via `hls.js`, ±10 s, ±1 min and ±5 min seeking, hold to seek faster, mute, hide controls, and a retry button on errors. |
 | 💾 **Đã lưu** | Save films for later, kept on the device. Hold OK on a **Xem tiếp** card for resume · details · remove, or on a **Đã lưu** card for details · remove. |
 | ⏱️ **Resume** | Playback position is stored per film/episode; Play picks up where you stopped. |
+| ☕ **Ủng hộ (QR)** | Dedicated sidebar tab displaying a MoMo / VietQR donation code. |
 
 ## Remote controls
 
@@ -149,8 +151,8 @@ gradlew.bat assembleDebug
 # 3. install on a TV or emulator
 adb connect <tv-ip>:5555          # once, with ADB debugging enabled on the TV
 adb install -r app/build/outputs/apk/debug/app-debug.apk
-#    or the published release, CineBolt-v1.2.0.apk from the download link above:
-#    adb install -r CineBolt-v1.2.0.apk
+#    or the published release, CineBolt-v1.3.0.apk from the download link above:
+#    adb install -r CineBolt-v1.3.0.apk
 ```
 
 Backend unit tests: `gradlew.bat test` (or `./gradlew test`).
@@ -171,6 +173,18 @@ Backend unit tests: `gradlew.bat test` (or `./gradlew test`).
 - **One spacing step.** Layout uses 4/8 px steps; radii are 4 (art, chips), 6 (controls) and 8 (floating panels).
 - **Everything fits.** Pages are designed against 960×540 CSS px (1080p at 2×) so two poster rows, captions and focus rings fit without scrolling.
 
-## Disclaimer
+## ☕ Support / Donate
 
-CineBolt does not host, upload or store any media. It is a client that reads publicly available catalog pages and plays streams provided by third-party websites. Availability and legality of that content depend on those sites and on your jurisdiction — use it responsibly.
+> *"If CineBolt makes your movie nights smoother and ad-free, feel free to buy me a coffee by scanning the QR code below. Thank you for your support!"*
+
+<p align="center">
+  <img src="docs/donate-qr.jpg" alt="MoMo / VietQR Donate QR — NGUYEN QUOC THINH" width="280" />
+</p>
+
+## ⚠️ Disclaimer & Study Purpose
+
+CineBolt is built strictly for **study and educational purposes** (exploring embedded Kotlin HTTP servers, HLS proxying, and 10-foot remote-first TV interfaces). It does not host, upload, or store any media — it is a client that reads publicly available catalog pages and plays streams provided by third-party websites. Availability and legality of that content depend on those sites and on your jurisdiction — use it responsibly.
+
+## 📄 License
+
+This project is licensed under the **MIT License** — see [LICENSE](LICENSE) for details.

@@ -525,13 +525,18 @@ const fire = (type,event={}) => (listeners.get(type)||[]).forEach(fn=>fn({preven
   assert(/id="playerLoading" hidden/.test(fs.readFileSync('UI/index.html','utf8')));
   assert(/\.player:not\(\.open\)\{visibility:hidden/.test(fs.readFileSync('UI/tv.css','utf8')));
 
-  // Vertical rail: 6 stacked tabs, data-row and data-col, icon only at rest, CSS tokens
+  // Vertical rail: 7 stacked tabs, data-row and data-col, icon only at rest, CSS tokens
   run('activeTab = 1; renderNav()');
   const navHtml = nodes.get('nav').innerHTML;
-  assert.equal((navHtml.match(/class="tab"/g) || []).length, 6);
+  assert.equal((navHtml.match(/class="tab"/g) || []).length, 7);
   assert(navHtml.includes('data-row="0" data-col="0"'));
   assert(navHtml.includes('data-row="1" data-col="0" aria-current="page"'));
-  assert(navHtml.includes('data-row="5" data-col="0"'));
+  assert(navHtml.includes('data-row="6" data-col="0"'));
+  // Donate QR tab renders the QR image and donate quote without network calls
+  calls=[]; await run('openTab(6)');
+  assert.equal(calls.length, 0);
+  assert(nodes.get('shelves').innerHTML.includes('donate-qr.jpg'));
+  assert(nodes.get('shelves').innerHTML.includes('donate-quote'));
   const tvCss = fs.readFileSync('UI/tv.css', 'utf8');
   assert(/--rail:\s*64px/.test(tvCss));
   assert(/flex-direction:\s*column/.test(tvCss));
@@ -673,6 +678,7 @@ const fire = (type,event={}) => (listeners.get(type)||[]).forEach(fn=>fn({preven
   nodes.set('shelves',oldShelves);
 
   for(const name of ['app.js','index.html','player.js','tv.css','logo.svg'])assert.equal(fs.readFileSync('UI/'+name,'utf8'),fs.readFileSync('android-tv/app/src/main/assets/'+name,'utf8'));
+  assert(fs.readFileSync('UI/donate-qr.jpg').equals(fs.readFileSync('android-tv/app/src/main/assets/donate-qr.jpg')));
   const html=fs.readFileSync('UI/index.html','utf8');assert(html.includes('lang="vi"'));assert(html.includes('charset="utf-8"'));
   assert(!/<video[^>]*\scontrols\b/.test(html));assert(html.includes('id="playerSeek"'));assert(html.includes('id="viewLoading"'));
   console.log('PASS: Vietnamese metadata, escaping, saved films, category filters, search, stale responses, seek bounds, player cancellation, custom controls, error recovery, and Android asset parity.');
