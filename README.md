@@ -151,8 +151,8 @@ gradlew.bat assembleDebug
 # 3. install on a TV or emulator
 adb connect <tv-ip>:5555          # once, with ADB debugging enabled on the TV
 adb install -r app/build/outputs/apk/debug/app-debug.apk
-#    or the published release, CineBolt-v1.3.0.apk from the download link above:
-#    adb install -r CineBolt-v1.3.0.apk
+#    or the published release, CineBolt-v1.4.0.apk from the download link above:
+#    adb install -r CineBolt-v1.4.0.apk
 ```
 
 Backend unit tests: `gradlew.bat test` (or `./gradlew test`).
