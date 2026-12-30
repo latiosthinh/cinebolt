@@ -1,0 +1,38 @@
+name: CineBolt
+options:
+  bundleIdPrefix: com.cinebolt
+  deploymentTarget:
+    iOS: "16.0"
+  xcodeVersion: "15.4"
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    SUPPORTS_MACCATALYST: false
+    PRODUCT_NAME: CineBolt
+    MARKETING_VERSION: "1.3.0"
+    CURRENT_PROJECT_VERSION: "2"
+targets:
+  CineBolt:
+    type: application
+    platform: iOS
+    sources:
+      - path: CineBolt
+        excludes:
+          - "WebAssets/**"
+    resources:
+      - path: CineBolt/WebAssets
+        type: folder
+    info:
+      path: CineBolt/Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.cinebolt.ios
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+        INFOPLIST_FILE: CineBolt/Info.plist
+schemes:
+  CineBolt:
+    build:
+      targets:
+        CineBolt: all

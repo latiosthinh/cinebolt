@@ -677,7 +677,7 @@ const fire = (type,event={}) => (listeners.get(type)||[]).forEach(fn=>fn({preven
   raw('continueList=__origContinueList');
   nodes.set('shelves',oldShelves);
 
-  for(const name of ['app.js','index.html','player.js','tv.css','logo.svg'])assert.equal(fs.readFileSync('UI/'+name,'utf8'),fs.readFileSync('android-tv/app/src/main/assets/'+name,'utf8'));
+  for(const name of ['app.js','index.html','player.js','tv.css','responsive.css','adaptive.js','logo.svg'])assert.equal(fs.readFileSync('UI/'+name,'utf8'),fs.readFileSync('android-tv/app/src/main/assets/'+name,'utf8'));
   assert(fs.readFileSync('UI/donate-qr.jpg').equals(fs.readFileSync('android-tv/app/src/main/assets/donate-qr.jpg')));
   const html=fs.readFileSync('UI/index.html','utf8');assert(html.includes('lang="vi"'));assert(html.includes('charset="utf-8"'));
   assert(!/<video[^>]*\scontrols\b/.test(html));assert(html.includes('id="playerSeek"'));assert(html.includes('id="viewLoading"'));

@@ -45,6 +45,7 @@ android {
 }
 
 dependencies {
+    implementation("com.bolt:core:1.0.0")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.leanback:leanback:1.2.0-alpha04")

@@ -1,11 +1,10 @@
 package com.cinebolt.tv
 
 import android.annotation.SuppressLint
-import android.net.Uri
-import android.os.Build
+import android.app.UiModeManager
+import android.content.res.Configuration
 import android.os.Bundle
 import android.view.KeyEvent
-import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
@@ -13,6 +12,8 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.appcompat.app.AppCompatActivity
+import com.bolt.core.platform.BoltLaunchUrl
+import com.bolt.core.platform.FormFactor
 import com.cinebolt.tv.backend.EmbeddedServer
 
 class MainActivity : AppCompatActivity() {
@@ -68,7 +69,10 @@ class MainActivity : AppCompatActivity() {
             // Let the system lower the renderer's priority (and reclaim it first) while the app is not visible.
             setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true)
 
-            loadUrl("file:///android_asset/index.html?api=" + Uri.encode(apiBase()))
+            val uiMode = getSystemService(UiModeManager::class.java)?.currentModeType
+            val isTv = uiMode == Configuration.UI_MODE_TYPE_TELEVISION
+            val formFactor = FormFactor.resolve(isTv, resources.configuration.smallestScreenWidthDp)
+            loadUrl(BoltLaunchUrl.build("file:///android_asset/index.html", apiBase(), formFactor))
         }
 
         setContentView(webView)

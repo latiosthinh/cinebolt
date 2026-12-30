@@ -1,0 +1,44 @@
+name: iOS & iPadOS Build
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'ios/**'
+      - 'UI/**'
+      - 'scripts/sync-ui.cjs'
+      - '.github/workflows/ios.yml'
+  workflow_dispatch:
+
+jobs:
+  build-ios:
+    runs-on: macos-14
+    steps:
+      - name: Checkout CineBolt
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Sync WebAssets
+        run: node scripts/sync-ui.cjs
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Build iOS & iPadOS Simulator App
+        working-directory: ios
+        run: |
+          xcodebuild \
+            -project CineBolt.xcodeproj \
+            -scheme CineBolt \
+            -sdk iphonesimulator \
+            -configuration Release \
+            CODE_SIGNING_ALLOWED=NO \
+            build
